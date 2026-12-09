@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   shell:
+    if: github.repository == 'Wei-Shaw/sub2api'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v6

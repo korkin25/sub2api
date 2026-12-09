@@ -11,6 +11,11 @@ This fork tracks [Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api).
   scheduled runs inherited from upstream can make GitHub pause workflows on a
   fork. Every upstream sync removes any `schedule` trigger it brings back (at
   `87d122ded` only `security-scan.yml` had one).
+- Upstream's macOS `shell` job in `backend-ci.yml` runs only in
+  `Wei-Shaw/sub2api`: GitHub never assigns a hosted `macos-15` runner to this
+  fork's jobs (no runner, no steps, cancelled after 15 minutes), and its
+  deploy-script tests need macOS (BSD `stat`). This fork does not change those
+  scripts. Every upstream sync keeps that `if:` guard.
 - `integration/reset-policies` is frozen on upstream v0.2.15. It combined the
   reset policies, quota recovery and OAuth WebSocket creation defaults below;
   none of them is part of `main`.
