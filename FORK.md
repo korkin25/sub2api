@@ -28,12 +28,12 @@ adapting #7591). Do not reintroduce their old fork implementations.
 The following proposals are not in `main`; each one returns, if still needed,
 as its own change on top of the refreshed `main`:
 
-| PR | Behavior | Dependency |
-| --- | --- | --- |
-| [#7590](https://github.com/Wei-Shaw/sub2api/pull/7590) | Reset only after the eligible account cohort is exhausted | upstream |
-| [#7592](https://github.com/Wei-Shaw/sub2api/pull/7592) | Redeem expiring credits only with a measured quota benefit | #7590 |
-| [#7593](https://github.com/Wei-Shaw/sub2api/pull/7593) | Separate provider policies and Claude automation | #7590 and #7592; upstream native Claude redemption |
-| [#7627](https://github.com/Wei-Shaw/sub2api/pull/7627) | Configurable WSv2 default for newly created OAuth accounts | upstream |
+| PR | Behavior | Dependency | Fork branch |
+| --- | --- | --- | --- |
+| [#7590](https://github.com/Wei-Shaw/sub2api/pull/7590) | Reset only after the eligible account cohort is exhausted | upstream | `feat/reset-exhausted-cohort` |
+| [#7592](https://github.com/Wei-Shaw/sub2api/pull/7592) | Redeem expiring credits only with a measured quota benefit | #7590 | `feat/reset-expiring-useful` |
+| [#7593](https://github.com/Wei-Shaw/sub2api/pull/7593) | Separate provider policies and Claude automation | #7590 and #7592; upstream native Claude redemption | `feat/reset-policy-controls` |
+| [#7627](https://github.com/Wei-Shaw/sub2api/pull/7627) | Configurable WSv2 default for newly created OAuth accounts | upstream | `feat/oauth-ws-default` |
 
 Global policy enforcement (`RESET_POLICY_*`) and recovery of stale account
 cooldowns were integration-specific and are not in `main` either. Upstream's
@@ -47,3 +47,15 @@ that scope; an unresolved one must be reconciled first.
 Refresh stacked proposals in dependency order, preserve upstream quota-query
 backoff, and verify provider/group/model isolation and uncertain redemption
 outcomes. Keep packaging changes out of upstream feature PRs.
+
+## Earlier fork code
+
+Patch work looks for its commits in these refs:
+
+- `main` before the December 2026 refresh is `72a69cade`, the first parent of
+  merge `048e35ac6`; it stays in the history of `main`.
+- The image tagged `integration-reset-policies` and `sha-eade602`
+  (`sha256:eaa9d13428c7df1b0a972034f8fd6b0d992bcefa39e243c6b93eb781685ba032`)
+  is built from `eade602815d1`, which stays in the history of
+  `integration/reset-policies`.
+- Each proposal above keeps its fork branch.
