@@ -28,7 +28,7 @@ plus two sponsors updates) without any application patch.
 
 | Change | Behavior | Upstream |
 | --- | --- | --- |
-| `feature/inf-195` | Codex credits: an OpenAI OAuth account with spendable credits is neither auto-paused by quota nor frozen until the window reset by a 429; `x-codex-credits-*` response headers refresh `codex_credits_snapshot` | issue [#7882](https://github.com/Wei-Shaw/sub2api/issues/7882), PR [#7883](https://github.com/Wei-Shaw/sub2api/pull/7883) (429 only) |
+| `feature/inf-195` | Codex credits: an OpenAI OAuth account with spendable credits is neither paused by quota (`auto_pause_*`, the reset-credit wait, the OpenAI scheduling threshold) nor frozen until the window reset by a 429 (gateway or account test); `x-codex-credits-*` response headers refresh `codex_credits_snapshot`. Spent credits keep the window freeze; accounts frozen before this change stay frozen until reset. Credits are spent before reset credits; there is no per-account opt-out yet | issue [#7882](https://github.com/Wei-Shaw/sub2api/issues/7882), PR [#7883](https://github.com/Wei-Shaw/sub2api/pull/7883) (429 only) |
 
 ## Patch ownership
 

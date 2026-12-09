@@ -1337,7 +1337,12 @@ func (s *RateLimitService) handle429(ctx context.Context, account *Account, head
 		switch account.Platform {
 		case PlatformOpenAI:
 			// 尝试解析 OpenAI 的 usage_limit_reached 错误；有可用 Codex credits 时不按窗口重置冻结。
-			if resetAt := parseOpenAIRateLimitResetTime(responseBody); resetAt != nil && !codexCreditsAvailable {
+			resetAt := parseOpenAIRateLimitResetTime(responseBody)
+			if resetAt != nil && codexCreditsAvailable {
+				slog.Info("openai_429_codex_credits_available", "account_id", account.ID, "window_reset_at", time.Unix(*resetAt, 0))
+				resetAt = nil
+			}
+			if resetAt != nil {
 				resetTime := time.Unix(*resetAt, 0)
 				s.notifyAccountSchedulingBlocked(account, resetTime, "429")
 				if err := s.accountRepo.SetRateLimited(ctx, account.ID, resetTime); err != nil {

@@ -17,6 +17,7 @@ import (
 	_ "image/png"
 	"io"
 	"log"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -2418,6 +2419,12 @@ func (s *AccountTestService) reconcileOpenAI429State(ctx context.Context, accoun
 		resetAt = &t
 	}
 	if resetAt == nil {
+		return
+	}
+	// Spendable Codex credits keep the account serving past an exhausted
+	// window; a test 429 must not park it until the window resets.
+	if openAICodexCreditsAvailableFor429(account, headers, time.Now()) {
+		slog.Info("openai_429_codex_credits_available", "account_id", account.ID, "window_reset_at", *resetAt, "source", "account_test")
 		return
 	}
 

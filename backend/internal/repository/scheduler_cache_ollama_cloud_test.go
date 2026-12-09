@@ -112,3 +112,17 @@ func TestSchedulerMetadataAccount_KeepsOllamaCloudThresholdAndProtocolProjection
 	})
 	require.Contains(t, grokExtra, "grok_usage_snapshot")
 }
+
+// Spendable Codex credits lift the OpenAI quota auto-pause, which candidate
+// filtering evaluates on this projection.
+func TestFilterSchedulerExtra_KeepsCodexCreditsSnapshot(t *testing.T) {
+	snapshot := map[string]any{
+		"credits":    map[string]any{"has_credits": true, "unlimited": false, "balance": "60547.9001850000"},
+		"fetched_at": float64(1796849710),
+	}
+	filtered := filterSchedulerExtra(map[string]any{
+		"codex_credits_snapshot": snapshot,
+		"unknown_key":            "must-be-dropped",
+	})
+	require.Equal(t, map[string]any{"codex_credits_snapshot": snapshot}, filtered)
+}

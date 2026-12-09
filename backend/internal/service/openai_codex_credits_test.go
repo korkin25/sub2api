@@ -191,17 +191,134 @@ func TestShouldAutoPauseOpenAIAccountByQuota_CodexCreditsLiftPause(t *testing.T)
 	})
 
 	t.Run("credits also lift the reset-credit wait", func(t *testing.T) {
-		extra := quotaExtra()
-		extra[OpenAIAutoResetCreditEnabledExtraKey] = true
-		extra[OpenAIAutoResetCredit7dThresholdExtraKey] = 1.0
-		extra[OpenAIAutoResetCredit5hThresholdExtraKey] = 1.0
+		autoResetExtra := func() map[string]any {
+			extra := quotaExtra()
+			extra[OpenAIAutoResetCreditEnabledExtraKey] = true
+			extra[OpenAIAutoResetCredit7dThresholdExtraKey] = 1.0
+			extra[OpenAIAutoResetCredit5hThresholdExtraKey] = 1.0
+			return extra
+		}
+		control := &Account{ID: 40, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Extra: autoResetExtra()}
+		paused, decision := shouldAutoPauseOpenAIAccountByQuota(context.Background(), control)
+		require.True(t, paused, "without credits the fixture waits for a reset credit")
+		require.Equal(t, "quota_auto_reset_pending_7d", decision.reason)
+
+		extra := autoResetExtra()
 		for key, value := range codexCreditsSnapshotExtra(now, true, "10") {
 			extra[key] = value
 		}
 		account := &Account{ID: 4, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Extra: extra}
-		paused, _ := shouldAutoPauseOpenAIAccountByQuota(context.Background(), account)
+		paused, _ = shouldAutoPauseOpenAIAccountByQuota(context.Background(), account)
 		require.False(t, paused)
 	})
+
+	t.Run("unknown credits from usage without a credits object pause", func(t *testing.T) {
+		extra := quotaExtra()
+		extra[openaiQuotaCreditsKey] = map[string]any{"credits": nil, "fetched_at": float64(now.Unix())}
+		account := &Account{ID: 5, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Extra: extra}
+		paused, _ := shouldAutoPauseOpenAIAccountByQuota(context.Background(), account)
+		require.True(t, paused)
+	})
+
+	t.Run("shadow accounts ignore credits", func(t *testing.T) {
+		extra := quotaExtra()
+		for key, value := range codexCreditsSnapshotExtra(now, true, "10") {
+			extra[key] = value
+		}
+		parentID := int64(1)
+		shadow := &Account{ID: 6, Platform: PlatformOpenAI, Type: AccountTypeOAuth, ParentAccountID: &parentID, Extra: extra}
+		require.False(t, openAICodexCreditsSpendableForScheduling(shadow))
+		apiKey := &Account{ID: 7, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Extra: extra}
+		require.False(t, openAICodexCreditsSpendableForScheduling(apiKey))
+	})
+}
+
+func TestEvaluateAccountSchedulingThreshold_CodexCreditsLiftOpenAIThreshold(t *testing.T) {
+	now := time.Now().UTC()
+	extra := map[string]any{
+		"codex_7d_used_percent":  100.0,
+		"codex_usage_updated_at": now.Format(time.RFC3339),
+		"codex_7d_reset_at":      now.Add(96 * time.Hour).Format(time.RFC3339),
+	}
+	thresholds := map[string]int{PlatformOpenAI: 90}
+	account := &Account{ID: 8, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true, Extra: extra}
+	require.True(t, EvaluateAccountSchedulingThreshold(account, thresholds, now).ShouldPause, "control: the threshold pauses without credits")
+
+	withCredits := map[string]any{}
+	for key, value := range extra {
+		withCredits[key] = value
+	}
+	for key, value := range codexCreditsSnapshotExtra(now, true, "60547.9") {
+		withCredits[key] = value
+	}
+	account.Extra = withCredits
+	require.False(t, EvaluateAccountSchedulingThreshold(account, thresholds, now).ShouldPause)
+}
+
+type codexCreditsTestRepo struct {
+	mockAccountRepoForGemini
+	rateLimitCalls int
+	extraUpdates   []map[string]any
+}
+
+func (r *codexCreditsTestRepo) SetRateLimited(_ context.Context, _ int64, _ time.Time) error {
+	r.rateLimitCalls++
+	return nil
+}
+
+func (r *codexCreditsTestRepo) UpdateExtra(_ context.Context, _ int64, updates map[string]any) error {
+	r.extraUpdates = append(r.extraUpdates, updates)
+	return nil
+}
+
+func TestAccountTestReconcile429_CodexCreditsSkipWindowFreeze(t *testing.T) {
+	repo := &codexCreditsTestRepo{}
+	svc := &AccountTestService{accountRepo: repo}
+	account := &Account{ID: 9, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive}
+
+	svc.reconcileOpenAI429State(context.Background(), account, withCodexCreditsHeaders(codexExhausted7dHeaders(), "True", "False", "60547.9"), nil)
+	require.Zero(t, repo.rateLimitCalls)
+	require.Nil(t, account.RateLimitResetAt)
+
+	svc.reconcileOpenAI429State(context.Background(), account, withCodexCreditsHeaders(codexExhausted7dHeaders(), "False", "False", "0"), nil)
+	require.Equal(t, 1, repo.rateLimitCalls)
+	require.NotNil(t, account.RateLimitResetAt)
+}
+
+func TestHandle429_StoresSpentCreditsSnapshot(t *testing.T) {
+	repo := &codexCreditsTestRepo{}
+	svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+	account := &Account{ID: 10, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
+
+	svc.handle429(context.Background(), account, withCodexCreditsHeaders(codexExhausted7dHeaders(), "False", "False", "0"), nil)
+
+	require.Equal(t, 1, repo.rateLimitCalls)
+	var stored *openAICreditsSnapshot
+	for _, updates := range repo.extraUpdates {
+		if value, ok := updates[openaiQuotaCreditsKey].(openAICreditsSnapshot); ok {
+			stored = &value
+		}
+	}
+	require.NotNil(t, stored, "the 429 headers replace the stored credits snapshot")
+	require.False(t, openAICreditsSpendable(stored.Credits))
+}
+
+func TestOpenAICodexCreditsSnapshotFromExtra_Shapes(t *testing.T) {
+	now := time.Now()
+	fromMap := openAICodexCreditsSnapshotFromExtra(codexCreditsSnapshotExtra(now, true, "12.5"))
+	require.NotNil(t, fromMap)
+	require.Equal(t, now.Unix(), fromMap.FetchedAt)
+	require.True(t, openAICreditsSpendable(fromMap.Credits))
+
+	balance := "0"
+	typed := openAICodexCreditsSnapshotFromExtra(map[string]any{openaiQuotaCreditsKey: openAICreditsSnapshot{Credits: &OpenAICredits{HasCredits: true, Balance: &balance}, FetchedAt: now.Unix()}})
+	require.NotNil(t, typed)
+	require.False(t, openAICreditsSpendable(typed.Credits))
+
+	require.Nil(t, openAICodexCreditsSnapshotFromExtra(map[string]any{}))
+	malformed := openAICodexCreditsSnapshotFromExtra(map[string]any{openaiQuotaCreditsKey: map[string]any{"credits": map[string]any{"has_credits": "yes"}}})
+	require.NotNil(t, malformed)
+	require.False(t, openAICreditsSpendable(malformed.Credits))
 }
 
 func TestBuildCodexUsageExtraUpdates_StoresCodexCreditsFromHeaders(t *testing.T) {

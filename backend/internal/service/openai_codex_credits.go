@@ -24,8 +24,9 @@ const (
 
 	// openAICodexCredits429SnapshotMaxAge bounds the age of a stored credits
 	// snapshot that may turn a window-exhaustion 429 without credits headers
-	// into a transient one. Older evidence keeps the window freeze.
-	openAICodexCredits429SnapshotMaxAge = 8 * time.Hour
+	// into a transient one. Older evidence keeps the window freeze. It matches
+	// the age after which a usage snapshot stops driving the auto-pause.
+	openAICodexCredits429SnapshotMaxAge = openAICodexAutoPauseStaleAfter
 )
 
 // parseCodexCreditsHeaders returns nil when the response carries no usable
@@ -66,7 +67,8 @@ func openAICreditsSpendable(credits *OpenAICredits) bool {
 }
 
 // openAICodexCreditsSnapshotFromExtra decodes codex_credits_snapshot, which
-// is stored either as the typed snapshot or as decoded JSON.
+// is stored either as the typed snapshot or as decoded JSON. It runs for every
+// OAuth candidate during scheduling, so decoded JSON is read field by field.
 func openAICodexCreditsSnapshotFromExtra(extra map[string]any) *openAICreditsSnapshot {
 	if len(extra) == 0 {
 		return nil
@@ -80,6 +82,8 @@ func openAICodexCreditsSnapshotFromExtra(extra map[string]any) *openAICreditsSna
 		return &value
 	case *openAICreditsSnapshot:
 		return value
+	case map[string]any:
+		return openAICodexCreditsSnapshotFromMap(value)
 	}
 	encoded, err := json.Marshal(raw)
 	if err != nil {
@@ -90,6 +94,24 @@ func openAICodexCreditsSnapshotFromExtra(extra map[string]any) *openAICreditsSna
 		return nil
 	}
 	return &snapshot
+}
+
+func openAICodexCreditsSnapshotFromMap(value map[string]any) *openAICreditsSnapshot {
+	snapshot := &openAICreditsSnapshot{FetchedAt: int64(parseExtraFloat64(value["fetched_at"]))}
+	credits, ok := value["credits"].(map[string]any)
+	if !ok {
+		return snapshot
+	}
+	hasCredits, ok := credits["has_credits"].(bool)
+	if !ok {
+		return snapshot
+	}
+	unlimited, _ := credits["unlimited"].(bool)
+	snapshot.Credits = &OpenAICredits{HasCredits: hasCredits, Unlimited: unlimited}
+	if balance, ok := credits["balance"].(string); ok {
+		snapshot.Credits.Balance = &balance
+	}
+	return snapshot
 }
 
 func openAICodexCreditsApply(account *Account) bool {
