@@ -257,8 +257,14 @@ func TestEvaluateAccountSchedulingThreshold_CodexCreditsLiftOpenAIThreshold(t *t
 
 type codexCreditsTestRepo struct {
 	mockAccountRepoForGemini
-	rateLimitCalls int
-	extraUpdates   []map[string]any
+	rateLimitCalls  int
+	clearErrorCalls int
+	extraUpdates    []map[string]any
+}
+
+func (r *codexCreditsTestRepo) ClearError(_ context.Context, _ int64) error {
+	r.clearErrorCalls++
+	return nil
 }
 
 func (r *codexCreditsTestRepo) SetRateLimited(_ context.Context, _ int64, _ time.Time) error {
@@ -283,6 +289,12 @@ func TestAccountTestReconcile429_CodexCreditsSkipWindowFreeze(t *testing.T) {
 	svc.reconcileOpenAI429State(context.Background(), account, withCodexCreditsHeaders(codexExhausted7dHeaders(), "False", "False", "0"), nil)
 	require.Equal(t, 1, repo.rateLimitCalls)
 	require.NotNil(t, account.RateLimitResetAt)
+
+	errored := &Account{ID: 11, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusError, ErrorMessage: "stale"}
+	svc.reconcileOpenAI429State(context.Background(), errored, withCodexCreditsHeaders(codexExhausted7dHeaders(), "True", "False", "10"), nil)
+	require.Equal(t, 1, repo.rateLimitCalls, "credits: still no window freeze")
+	require.Equal(t, 1, repo.clearErrorCalls, "the 429 proves the credentials work")
+	require.Equal(t, StatusActive, errored.Status)
 }
 
 func TestHandle429_StoresSpentCreditsSnapshot(t *testing.T) {

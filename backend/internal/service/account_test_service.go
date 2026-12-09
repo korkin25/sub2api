@@ -2422,19 +2422,18 @@ func (s *AccountTestService) reconcileOpenAI429State(ctx context.Context, accoun
 		return
 	}
 	// Spendable Codex credits keep the account serving past an exhausted
-	// window; a test 429 must not park it until the window resets.
+	// window; a test 429 must not park it until the window resets. The 429
+	// still proves the credentials work, so a stale error is cleared below.
 	if openAICodexCreditsAvailableFor429(account, headers, time.Now()) {
 		slog.Info("openai_429_codex_credits_available", "account_id", account.ID, "window_reset_at", *resetAt, "source", "account_test")
-		return
+	} else {
+		if err := s.accountRepo.SetRateLimited(ctx, account.ID, *resetAt); err != nil {
+			return
+		}
+		now := time.Now()
+		account.RateLimitedAt = &now
+		account.RateLimitResetAt = resetAt
 	}
-
-	if err := s.accountRepo.SetRateLimited(ctx, account.ID, *resetAt); err != nil {
-		return
-	}
-
-	now := time.Now()
-	account.RateLimitedAt = &now
-	account.RateLimitResetAt = resetAt
 
 	if account.Status == StatusError {
 		if err := s.accountRepo.ClearError(ctx, account.ID); err != nil {
