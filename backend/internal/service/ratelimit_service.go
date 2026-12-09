@@ -1281,19 +1281,29 @@ func (s *RateLimitService) handle429(ctx context.Context, account *Account, head
 			return
 		}
 	}
+	// An OpenAI OAuth account that still has spendable Codex credits keeps
+	// serving after its plan window is exhausted, so a 429 that reports the
+	// exhausted window must not park it until the window resets. It falls
+	// through to the configurable short 429 cooldown below instead.
+	codexCreditsAvailable := account.Platform == PlatformOpenAI && openAICodexCreditsAvailableFor429(account, headers, time.Now())
+
 	// 1. OpenAI 平台：优先尝试解析 x-codex-* 响应头（用于 rate_limit_exceeded）
 	if account.Platform == PlatformOpenAI {
 		persistOpenAI429PlanType(ctx, s.accountRepo, account, responseBody)
 		s.persistOpenAICodexSnapshot(ctx, account, headers)
 		notifyOpenAIAutoReset(account.ID)
 		if resetAt := s.calculateOpenAI429ResetTime(headers); resetAt != nil {
-			s.notifyAccountSchedulingBlocked(account, *resetAt, "429")
-			if err := s.accountRepo.SetRateLimited(ctx, account.ID, *resetAt); err != nil {
-				slog.Warn("rate_limit_set_failed", "account_id", account.ID, "error", err)
+			if codexCreditsAvailable {
+				slog.Info("openai_429_codex_credits_available", "account_id", account.ID, "window_reset_at", *resetAt)
+			} else {
+				s.notifyAccountSchedulingBlocked(account, *resetAt, "429")
+				if err := s.accountRepo.SetRateLimited(ctx, account.ID, *resetAt); err != nil {
+					slog.Warn("rate_limit_set_failed", "account_id", account.ID, "error", err)
+					return
+				}
+				slog.Info("openai_account_rate_limited", "account_id", account.ID, "reset_at", *resetAt)
 				return
 			}
-			slog.Info("openai_account_rate_limited", "account_id", account.ID, "reset_at", *resetAt)
-			return
 		}
 	}
 
@@ -1326,8 +1336,8 @@ func (s *RateLimitService) handle429(ctx context.Context, account *Account, head
 	if resetTimestamp == "" {
 		switch account.Platform {
 		case PlatformOpenAI:
-			// 尝试解析 OpenAI 的 usage_limit_reached 错误
-			if resetAt := parseOpenAIRateLimitResetTime(responseBody); resetAt != nil {
+			// 尝试解析 OpenAI 的 usage_limit_reached 错误；有可用 Codex credits 时不按窗口重置冻结。
+			if resetAt := parseOpenAIRateLimitResetTime(responseBody); resetAt != nil && !codexCreditsAvailable {
 				resetTime := time.Unix(*resetAt, 0)
 				s.notifyAccountSchedulingBlocked(account, resetTime, "429")
 				if err := s.accountRepo.SetRateLimited(ctx, account.ID, resetTime); err != nil {
