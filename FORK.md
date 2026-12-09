@@ -3,8 +3,10 @@
 This fork tracks [Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api).
 
 - `main` tracks upstream application code and retains only this fork's Helm
-  chart and GHCR publishing workflow. Updating it does not update a deployment
-  pinned to an image digest.
+  chart and GHCR publishing workflow. Images for deployment are built only
+  from `main`; each fork patch that is still needed lands on `main` as its own
+  change, one at a time.
+  Updating `main` does not update a deployment pinned to an image digest.
 - Upstream workflows run on `main` without their `schedule` triggers, because
   scheduled runs inherited from upstream can make GitHub pause workflows on a
   fork. Every upstream sync removes any `schedule` trigger it brings back (at
