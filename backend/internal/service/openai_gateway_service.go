@@ -131,7 +131,9 @@ type OpenAICodexUsageSnapshot struct {
 	SecondaryResetAfterSeconds  *int     `json:"secondary_reset_after_seconds,omitempty"`
 	SecondaryWindowMinutes      *int     `json:"secondary_window_minutes,omitempty"`
 	PrimaryOverSecondaryPercent *float64 `json:"primary_over_secondary_percent,omitempty"`
-	UpdatedAt                   string   `json:"updated_at,omitempty"`
+	// Credits is the x-codex-credits-* state sent with the same response.
+	Credits   *OpenAICredits `json:"credits,omitempty"`
+	UpdatedAt string         `json:"updated_at,omitempty"`
 }
 
 // NormalizedCodexLimits contains normalized 5h/7d rate limit data

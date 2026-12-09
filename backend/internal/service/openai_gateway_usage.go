@@ -1174,6 +1174,7 @@ func ParseCodexRateLimitHeaders(headers http.Header) *OpenAICodexUsageSnapshot {
 		return nil
 	}
 
+	snapshot.Credits = parseCodexCreditsHeaders(headers)
 	snapshot.UpdatedAt = time.Now().Format(time.RFC3339)
 	return snapshot
 }
@@ -1235,6 +1236,9 @@ func buildCodexUsageExtraUpdates(snapshot *OpenAICodexUsageSnapshot, fallbackNow
 		updates["codex_primary_over_secondary_percent"] = *snapshot.PrimaryOverSecondaryPercent
 	}
 	updates["codex_usage_updated_at"] = baseTime.Format(time.RFC3339)
+	if snapshot.Credits != nil {
+		updates[openaiQuotaCreditsKey] = openAICreditsSnapshot{Credits: snapshot.Credits, FetchedAt: baseTime.Unix()}
+	}
 
 	// 归一化到 5h/7d 规范字段
 	if normalized := snapshot.Normalize(); normalized != nil {

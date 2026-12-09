@@ -24,6 +24,12 @@ The December 2026 refresh of `main` merges upstream
 `87d122ded648e96a74bcdb1c5ab92fabd29cc1b5` (`v0.2.28-2-g87d122ded`: v0.2.28
 plus two sponsors updates) without any application patch.
 
+## Patches on `main`
+
+| Change | Behavior | Upstream |
+| --- | --- | --- |
+| `feature/inf-195` | Codex credits: an OpenAI OAuth account with spendable credits is neither paused by quota (`auto_pause_*`, the reset-credit wait, the OpenAI scheduling threshold) nor frozen until the window reset by a 429 (gateway or account test); `x-codex-credits-*` response headers refresh `codex_credits_snapshot`. Spent credits keep the window freeze; accounts frozen or paused before credits become available again stay so until reset or a manual clear. Only the scheduler's wait for a reset credit is skipped: with auto reset-credit enabled the reset worker still redeems at its threshold (spending order is a separate change); there is no per-account opt-out yet | issue [#7882](https://github.com/Wei-Shaw/sub2api/issues/7882), PR [#7883](https://github.com/Wei-Shaw/sub2api/pull/7883) (429 only) |
+
 ## Patch ownership
 
 Use upstream's HTTP Responses beta-header forwarding (#7617), Claude reset
