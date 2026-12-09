@@ -2,14 +2,16 @@
 
 This fork tracks [Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api).
 
-- `main` tracks upstream application code and retains this fork's Helm chart
-  and GHCR publishing workflow.
-- `integration/reset-policies` combines upstream with the additional reset
-  policies, quota recovery, and OAuth WebSocket creation defaults. Updating
-  either branch does not update a deployment pinned to an image digest.
+- `main` tracks upstream application code and retains only this fork's Helm
+  chart and GHCR publishing workflow. Updating it does not update a deployment
+  pinned to an image digest.
+- `integration/reset-policies` is frozen on upstream v0.2.15. It combined the
+  reset policies, quota recovery and OAuth WebSocket creation defaults below;
+  none of them is part of `main`.
 
-The October 2026 refresh uses upstream `3a6fd1c9db07203ca308aaba69e502bc1f35b307`
-(v0.2.15 application code; the following commit only updates VERSION).
+The December 2026 refresh of `main` merges upstream
+`87d122ded648e96a74bcdb1c5ab92fabd29cc1b5` (v0.2.28 plus a sponsors update)
+without any application patch.
 
 ## Patch ownership
 
@@ -17,7 +19,8 @@ Use upstream's HTTP Responses beta-header forwarding (#7617), Claude reset
 status (#7684, replacing #7589), and manual Claude reset redemption (#7726,
 adapting #7591). Do not reintroduce their old fork implementations.
 
-The remaining upstream proposals are:
+The following proposals are not in `main`; each one returns, if still needed,
+as its own change on top of the refreshed `main`:
 
 | PR | Behavior | Dependency |
 | --- | --- | --- |
@@ -26,10 +29,12 @@ The remaining upstream proposals are:
 | [#7593](https://github.com/Wei-Shaw/sub2api/pull/7593) | Separate provider policies and Claude automation | #7590 and #7592; upstream native Claude redemption |
 | [#7627](https://github.com/Wei-Shaw/sub2api/pull/7627) | Configurable WSv2 default for newly created OAuth accounts | upstream |
 
-Global policy enforcement and recovery of stale account cooldowns remain
-integration-specific. Upstream's manual reset implementation changed its
-durable fence format and scope; upgrades from older fork images must preserve
-unresolved redemption records rather than treating them as new operations.
+Global policy enforcement (`RESET_POLICY_*`) and recovery of stale account
+cooldowns were integration-specific and are not in `main` either. Upstream's
+manual reset implementation uses its own durable fence scope; images older
+than the integration branch wrote unresolved redemption records under
+`claude_reset_account_fence`, which upstream does not read. Check that scope
+for unresolved records before deploying `main` over such an image.
 
 Refresh stacked proposals in dependency order, preserve upstream quota-query
 backoff, and verify provider/group/model isolation and uncertain redemption
