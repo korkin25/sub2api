@@ -10,8 +10,8 @@ This fork tracks [Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api).
   none of them is part of `main`.
 
 The December 2026 refresh of `main` merges upstream
-`87d122ded648e96a74bcdb1c5ab92fabd29cc1b5` (v0.2.28 plus a sponsors update)
-without any application patch.
+`87d122ded648e96a74bcdb1c5ab92fabd29cc1b5` (`v0.2.28-2-g87d122ded`: v0.2.28
+plus two sponsors updates) without any application patch.
 
 ## Patch ownership
 
@@ -31,10 +31,12 @@ as its own change on top of the refreshed `main`:
 
 Global policy enforcement (`RESET_POLICY_*`) and recovery of stale account
 cooldowns were integration-specific and are not in `main` either. Upstream's
-manual reset implementation uses its own durable fence scope; images older
-than the integration branch wrote unresolved redemption records under
-`claude_reset_account_fence`, which upstream does not read. Check that scope
-for unresolved records before deploying `main` over such an image.
+manual reset implementation uses its own durable fence scope
+(`claude_reset_org_fence`). Images built from `integration/reset-policies`
+before its v0.2.15 refresh, including `eade602815d1`, wrote redemption records
+under `claude_reset_account_fence`, which upstream does not read. Before
+deploying `main` over such an image, check `idempotency_records` for rows of
+that scope; an unresolved one must be reconciled first.
 
 Refresh stacked proposals in dependency order, preserve upstream quota-query
 backoff, and verify provider/group/model isolation and uncertain redemption
