@@ -5,6 +5,10 @@ This fork tracks [Wei-Shaw/sub2api](https://github.com/Wei-Shaw/sub2api).
 - `main` tracks upstream application code and retains only this fork's Helm
   chart and GHCR publishing workflow. Updating it does not update a deployment
   pinned to an image digest.
+- Upstream workflows run on `main` without their `schedule` triggers, because
+  scheduled runs inherited from upstream can make GitHub pause workflows on a
+  fork. Every upstream sync removes any `schedule` trigger it brings back (at
+  `87d122ded` only `security-scan.yml` had one).
 - `integration/reset-policies` is frozen on upstream v0.2.15. It combined the
   reset policies, quota recovery and OAuth WebSocket creation defaults below;
   none of them is part of `main`.
